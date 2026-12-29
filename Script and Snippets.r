@@ -9,7 +9,7 @@ for (package in PACKAGES) {
 }
 
 FIGURES     = "Figures"
-RESULTS     = "Results"
+RESULTS     = c(csv = "Results/Results_001", json = "Results/Results_002")
 
 ALPHA       = 0.05
 DPI         = 150
@@ -19,7 +19,7 @@ BLUE        = rgb(0.27, 0.51, 0.71, 0.8)
 options(scipen = 8)
 
 dir.create(FIGURES, showWarnings = FALSE)
-dir.create(RESULTS, showWarnings = FALSE)
+for (folder in RESULTS) dir.create(folder, showWarnings = FALSE, recursive = TRUE)
 
 SAVE_PLOT <- function(name, height, layout, expr) {
     png(file.path(FIGURES, paste0(name, ".png")),
@@ -31,7 +31,7 @@ SAVE_PLOT <- function(name, height, layout, expr) {
 }
 
 SAVE_TABLE <- function(table, name) {
-    write.csv(table, file.path(RESULTS, paste0(name, ".csv")))
+    write.csv(table, file.path(RESULTS["csv"], paste0(name, ".csv")))
 }
 
 SAVE_VALUES <- function(values, name) {
@@ -40,7 +40,7 @@ SAVE_VALUES <- function(values, name) {
     }))
 
     writeLines(c("{", paste(items, collapse = ",\n"), "}"),
-               file.path(RESULTS, paste0(name, ".json")))
+               file.path(RESULTS["json"], paste0(name, ".json")))
 }
 
 dataDF <- data.frame(
@@ -113,7 +113,7 @@ cleaning <- list(rows       = nrow(dataDF),
                  january    = sum(dataDF$dates >= as.Date("2025-01-01")))
 
 print(unlist(cleaning))
-SAVE_VALUES(cleaning, "cleaning")
+SAVE_VALUES(cleaning, "Results_001")
 
 print(table(dataDF$types, dataDF$districts))
 
@@ -141,8 +141,8 @@ print(round(center, 2)); print(round(variation, 2))
 print(lapply(dataDF[CONTINUOUS], Mode))
 print(min(dataDF$dates) + center["days", ])
 
-SAVE_TABLE(center,    "center")
-SAVE_TABLE(variation, "variation")
+SAVE_TABLE(center,    "Results_001")
+SAVE_TABLE(variation, "Results_002")
 
 SAVE_PLOT("Images_001", 7.2, c(3, 3), {
     for (v in CONTINUOUS) {
@@ -171,7 +171,7 @@ normality <- t(sapply(dataDF[CONTINUOUS], function(x) {
 }))
 
 print(normality)
-SAVE_TABLE(normality, "normality")
+SAVE_TABLE(normality, "Results_003")
 
 GROUPS <- function(f) {
     result <- sapply(dataDF[c("prices", "areas")], function(x) tapply(x, dataDF$types, f))
@@ -187,11 +187,11 @@ groups.mad    <- GROUPS(mad)
 print(groups.mean); print(groups.median)
 print(groups.sd);   print(groups.iqr);   print(groups.mad)
 
-SAVE_TABLE(groups.mean,   "groups_mean")
-SAVE_TABLE(groups.median, "groups_median")
-SAVE_TABLE(groups.sd,     "groups_sd")
-SAVE_TABLE(groups.iqr,    "groups_iqr")
-SAVE_TABLE(groups.mad,    "groups_mad")
+SAVE_TABLE(groups.mean,   "Results_004")
+SAVE_TABLE(groups.median, "Results_005")
+SAVE_TABLE(groups.sd,     "Results_006")
+SAVE_TABLE(groups.iqr,    "Results_007")
+SAVE_TABLE(groups.mad,    "Results_008")
 
 SAVE_PLOT("Images_002", 2.4, c(1, 1), {
     barplot(prop.table(table(dataDF$types)), col = "steelblue", border = "white",
@@ -226,7 +226,7 @@ correlations <- t(sapply(NUMERIC, function(v) {
 }))
 
 print(round(correlations, 4))
-SAVE_TABLE(correlations, "correlations")
+SAVE_TABLE(correlations, "Results_009")
 
 SCATTER <- function(v, label) {
     plot(dataDF[[v]], dataDF$prices, pch = 20, col = BLUE,
@@ -250,7 +250,7 @@ SAVE_PLOT("Images_006", 3.6, c(1, 1), {
 cor.matrix <- cor(dataDF[CONTINUOUS])
 
 print(round(cor.matrix, 3))
-SAVE_TABLE(cor.matrix, "correlation_matrix")
+SAVE_TABLE(cor.matrix, "Results_010")
 
 SAVE_PLOT("Images_007", 4, c(1, 1), {
     corrplot(corr = cor.matrix, method = "circle", addCoef.col = "black",
@@ -275,7 +275,7 @@ checks  <- c(Centre = SHAPIRO(centre), Lozenec = SHAPIRO(lozenec),
 
 print(checks)
 SAVE_TABLE(data.frame(Count   = c(length(centre), length(lozenec), table(dataDF$types)),
-                      p.value = checks), "checks")
+                      p.value = checks), "Results_011")
 
 H1 <- wilcox.test(x = dataDF$prices, alternative = "two.sided", mu = MU)
 H2 <- wilcox.test(x = centre, y = lozenec, alternative = "two.sided", exact = FALSE)
@@ -297,7 +297,7 @@ hypotheses <- data.frame(
     row.names = c("H1", "H2", "H3"))
 
 print(hypotheses)
-SAVE_TABLE(hypotheses, "hypotheses")
+SAVE_TABLE(hypotheses, "Results_012")
 
 districts <- data.frame(
     Count  = as.vector(table(dataDF$districts)),
@@ -306,14 +306,14 @@ districts <- data.frame(
     row.names = levels(dataDF$districts))
 
 print(districts)
-SAVE_TABLE(districts, "districts")
+SAVE_TABLE(districts, "Results_013")
 
 SAVE_VALUES(list(mu       = MU,
                  z1       = unname(Z1),
                  z2       = unname(Z2),
                  z.crit   = qnorm(1 - ALPHA / 2),
                  chi.df   = unname(H3$parameter),
-                 chi.crit = qchisq(1 - ALPHA, H3$parameter)), "tests")
+                 chi.crit = qchisq(1 - ALPHA, H3$parameter)), "Results_002")
 
 
 
@@ -339,7 +339,7 @@ estimates <- data.frame(t(sapply(MODELS, function(m) {
 })))
 
 print(estimates)
-SAVE_TABLE(estimates, "estimates")
+SAVE_TABLE(estimates, "Results_014")
 
 comparison <- data.frame(
     Variable = sapply(MODELS, function(m) names(coef(m))[2]),
@@ -354,7 +354,7 @@ BEST                <- MODELS[[BEST_NAME]]
 comparison$Selected <- names(MODELS) == BEST_NAME
 
 print(comparison)
-SAVE_TABLE(comparison, "comparison")
+SAVE_TABLE(comparison, "Results_015")
 
 dataDF$predicted <- predict(BEST, newdata = dataDF)
 dataDF$error     <- residuals(BEST)
@@ -373,15 +373,15 @@ errors.types <- data.frame(
     row.names = TYPES)
 
 print(errors.types)
-SAVE_TABLE(errors.types, "errors_types")
+SAVE_TABLE(errors.types, "Results_016")
 
 largest <- dataDF[order(-abs(dataDF$error))[1:5],
                   c("types", "districts", "areas", "prices", "predicted", "error")]
 
 print(largest)
-SAVE_TABLE(largest, "largest_errors")
+SAVE_TABLE(largest, "Results_017")
 
-SAVE_VALUES(list(best = BEST_NAME, mae = mean(abs(dataDF$error))), "selection")
+SAVE_VALUES(list(best = BEST_NAME, mae = mean(abs(dataDF$error))), "Results_003")
 
 
 
@@ -400,7 +400,7 @@ diagnostics <- t(sapply(MODELS, function(m) {
 }))
 
 print(round(diagnostics, 4))
-SAVE_TABLE(diagnostics, "diagnostics")
+SAVE_TABLE(diagnostics, "Results_018")
 
 K1 = qnorm(1 - 0.05 / 2)
 K2 = qnorm(1 - 0.01 / 2)
@@ -438,4 +438,4 @@ flows   <- table(Real      = cut(dataDF$prices, BREAKS,
                                  labels = LEVELS, right = FALSE))
 
 print(flows)
-SAVE_TABLE(as.data.frame(flows), "flows")
+SAVE_TABLE(as.data.frame(flows), "Results_019")
