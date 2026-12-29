@@ -1,15 +1,47 @@
-packages    <- c("UsingR", "qqplotr", "gplots", "ggplot2", "ggpubr", "corrplot", "nortest", "VGAM", "DescTools")
-installed   <- setdiff(packages, row.names(installed.packages()))
+################################################################
+#       1. Цел на изследването: настройки, данни, променливи
+################################################################
 
-if (length(installed) > 0) {
-    for (package in installed) {
-        install.packages(package)
-    }
+PACKAGES = c("lmtest", "DescTools", "ggplot2", "corrplot")
+
+for (package in PACKAGES) {
+    suppressPackageStartupMessages(library(package, character.only = TRUE))
 }
 
-lapply(X = packages, FUN = library, character.only = TRUE)
+FIGURES     = "Figures"
+RESULTS     = "Results"
 
+ALPHA       = 0.05
+DPI         = 150
+WIDTH       = 10
+BLUE        = rgb(0.27, 0.51, 0.71, 0.8)
 
+options(scipen = 8)
+
+dir.create(FIGURES, showWarnings = FALSE)
+dir.create(RESULTS, showWarnings = FALSE)
+
+SAVE_PLOT <- function(name, height, layout, expr) {
+    png(file.path(FIGURES, paste0(name, ".png")),
+        width = WIDTH, height = height, units = "in", res = DPI)
+    par(mfrow = layout)
+    par(mar = c(4, 4, 2, 1), cex = 0.8)
+    expr
+    invisible(dev.off())
+}
+
+SAVE_TABLE <- function(table, name) {
+    write.csv(table, file.path(RESULTS, paste0(name, ".csv")))
+}
+
+SAVE_VALUES <- function(values, name) {
+    items <- paste0("    \"", names(values), "\": ", sapply(values, function(v) {
+        if (is.character(v)) paste0("\"", v, "\"") else format(v, digits = 10)
+    }))
+
+    writeLines(c("{", paste(items, collapse = ",\n"), "}"),
+               file.path(RESULTS, paste0(name, ".json")))
+}
 
 dataDF <- data.frame(
         prices = c(
@@ -53,7 +85,7 @@ dataDF <- data.frame(
                 "2025-01-31", "2025-01-13", "2024-12-17", "2025-01-24", "2024-11-26",
                 "2025-01-27", "2025-01-30", "2025-01-28", "2025-01-30", "2025-01-22",
                 "2025-01-31", "2025-01-27", "2025-01-27", "2025-01-29", "2025-01-31",
-                "2024-12-03", "2025-01-24", "2025-12-05", "2025-01-10", "2025-01-17",
+                "2024-12-03", "2025-01-24", "2024-12-05", "2025-01-10", "2025-01-17",
                 "2025-01-23", "2025-01-10", "2025-01-19", "2025-01-28", "2025-01-06",
                 "2025-01-06", "2025-01-30", "2025-01-31", "2025-01-10", "2025-01-06",
                 "2025-01-24", "2025-01-22", "2025-01-28", "2025-01-13", "2025-01-10",
@@ -66,375 +98,344 @@ dataDF <- data.frame(
             )
 )
 
+TYPES       = c("1 Rooms", "2 Rooms", "3 Rooms", "4 Rooms", "M Rooms", "H Rooms")
+CONTINUOUS  = c("prices", "areas", "days")
 
-dataTableTypes      <- table(dataDF$types       )
-dataTableDistricts  <- table(dataDF$districts   )
+dataDF$types     <- factor(dataDF$types, levels = TYPES)
+dataDF$districts <- factor(dataDF$districts)
+dataDF$days      <- as.numeric(dataDF$dates - min(dataDF$dates))
 
-print(dataTableTypes    )
-print(dataTableDistricts)
+cleaning <- list(rows       = nrow(dataDF),
+                 missing    = sum(is.na(dataDF)),
+                 duplicated = sum(duplicated(dataDF)),
+                 first      = format(min(dataDF$dates), "%d.%m.%Y"),
+                 last       = format(max(dataDF$dates), "%d.%m.%Y"),
+                 january    = sum(dataDF$dates >= as.Date("2025-01-01")))
 
-round(prop.table(dataTableTypes     )   * 100, 2)
-round(prop.table(dataTableDistricts )   * 100, 2)
- 
+print(unlist(cleaning))
+SAVE_VALUES(cleaning, "cleaning")
 
-dataPrices = data.frame(
-    "1 Rooms" = dataDF$prices[which(dataDF$types == "1 Rooms")],
-    "2 Rooms" = dataDF$prices[which(dataDF$types == "2 Rooms")],
-    "3 Rooms" = dataDF$prices[which(dataDF$types == "3 Rooms")],
-    "4 Rooms" = dataDF$prices[which(dataDF$types == "4 Rooms")],
-    "M Rooms" = dataDF$prices[which(dataDF$types == "M Rooms")],
-    "H Rooms" = dataDF$prices[which(dataDF$types == "H Rooms")]
-)
-
-dataAreas = data.frame(
-    "1 Rooms" = dataDF$areas[which(dataDF$types == "1 Rooms")],
-    "2 Rooms" = dataDF$areas[which(dataDF$types == "2 Rooms")],
-    "3 Rooms" = dataDF$areas[which(dataDF$types == "3 Rooms")],
-    "4 Rooms" = dataDF$areas[which(dataDF$types == "4 Rooms")],
-    "M Rooms" = dataDF$areas[which(dataDF$types == "M Rooms")],
-    "H Rooms" = dataDF$areas[which(dataDF$types == "H Rooms")]
-)
-
-dataDates = data.frame(
-    "1 Rooms" = dataDF$dates[which(dataDF$types == "1 Rooms")],
-    "2 Rooms" = dataDF$dates[which(dataDF$types == "2 Rooms")],
-    "3 Rooms" = dataDF$dates[which(dataDF$types == "3 Rooms")],
-    "4 Rooms" = dataDF$dates[which(dataDF$types == "4 Rooms")],
-    "M Rooms" = dataDF$dates[which(dataDF$types == "M Rooms")],
-    "H Rooms" = dataDF$dates[which(dataDF$types == "H Rooms")]
-)
-
-helperDF = data.frame(
-    prices      = dataDF$prices,
-    types       = dataDF$types,
-    districts   = dataDF$districts,
-    areas       = dataDF$areas,
-    dates       = dataDF$dates
-)
-
-helperDF[c("dates")] <- lapply(helperDF[c("dates")], FUN = as.numeric)
+print(table(dataDF$types, dataDF$districts))
 
 
-# Оценка на центъра на разпределение
 
-# Средна Стойност - Очакване
+################################################################
+#       2. Едномерен анализ
+################################################################
 
-print(paste("Mean Price Value is: ",    mean(dataDF$prices  )))
-print(paste("Mean Area  Value is: ",    mean(dataDF$areas   )))
-print(paste("Mean Date  Value is: ",    mean(dataDF$dates   )))
+center <- t(sapply(dataDF[CONTINUOUS], function(x) {
+    c(Mean   = mean(x),     Median = median(x),
+      Mode   = Mode(x)[1],  Min    = min(x),
+      Q1     = unname(quantile(x, 0.25)),
+      Q3     = unname(quantile(x, 0.75)),
+      Max    = max(x))
+}))
 
-print(paste0("Mean Prices    Values are: ",  apply(dataPrices,  2, mean)))
-print(paste0("Mean Areas     Values are: ",  apply(dataAreas,   2, mean)))
+variation <- t(sapply(dataDF[CONTINUOUS], function(x) {
+    c(Range  = max(x) - min(x),     Var = var(x),
+      SD     = sd(x),               IQR = IQR(x),
+      MAD    = mad(x))
+}))
 
-# Медиана
+print(round(center, 2)); print(round(variation, 2))
+print(lapply(dataDF[CONTINUOUS], Mode))
+print(min(dataDF$dates) + center["days", ])
 
-print(paste("Median Price   Value is: ",    median(dataDF$prices  )))
-print(paste("Median Area    Value is: ",    median(dataDF$areas   )))
-print(paste("Median Date    Value is: ",    median(dataDF$dates   )))
+SAVE_TABLE(center,    "center")
+SAVE_TABLE(variation, "variation")
 
-print(paste0("Median Prices Values  are: ", apply(dataPrices,   2, median)))
-print(paste0("Median Areas  Values  are: ", apply(dataAreas,    2, median)))
-print(paste0("Median Dates  Values  are: ", apply(dataDates,    2, median)))
+SAVE_PLOT("Images_001", 7.2, c(3, 3), {
+    for (v in CONTINUOUS) {
+        x <- dataDF[[v]]
 
-# Мода
+        plot(density(x), lwd = 2, col = "blue", main = v,
+             xlab = "", ylab = "Плътност")
+        abline(v = mean(x) + c(-3, 0, 3) * sd(x), lwd = 2,
+               col = c("black", "red", "black"))
+    }
 
-print(paste("Mode Price Value is: ",    Mode(dataDF$prices  )))
-print(paste("Mode Area  Value is: ",    Mode(dataDF$areas   )))
-print(paste("Mode Date  Value is: ",    Mode(dataDF$dates   )))
+    for (v in CONTINUOUS) {
+        hist(dataDF[[v]], breaks = 20, col = "steelblue", border = "white",
+             main = "", xlab = "", ylab = "Честота")
+    }
 
-print(paste0("Mode Prices   Values are: ",  apply(dataPrices,   2,  Mode)))
-print(paste0("Mode Areas    Values are: ",  apply(dataAreas,    2,  Mode)))
-print(paste0("Mode Dates    Values are: ",  apply(dataDates,    2,  Mode)))
+    for (v in CONTINUOUS) {
+        boxplot(dataDF[[v]], horizontal = TRUE, col = "palevioletred", xlab = v)
+    }
+})
 
-# Минимални Стойности
+normality <- t(sapply(dataDF[CONTINUOUS], function(x) {
+    test <- shapiro.test(x)
 
-print(paste("MIN Price  Value is: ",    min(dataDF$price)))
-print(paste("MIN Area   Value is: ",    min(dataDF$area )))
-print(paste("MIN Date   Value is: ",    min(dataDF$dates)))
+    c(W = unname(test$statistic), p.value = test$p.value)
+}))
 
-print(paste0("MIN Prices    Values are: ",  apply(dataPrices,   2,  min)))
-print(paste0("MIN Areas     Values are: ",  apply(dataAreas,    2,  min)))
-print(paste0("MIN Dates     Values are: ",  apply(dataDates,    2,  min)))
+print(normality)
+SAVE_TABLE(normality, "normality")
 
-# Максимални Стойности
-
-print(paste("MAX Price  Value is: ",    max(dataDF$price)))
-print(paste("MAX Area   Value is: ",    max(dataDF$area )))
-print(paste("MAX Date   Value is: ",    max(dataDF$dates)))
-
-print(paste0("MAX Prices    Values are: ",  apply(dataPrices,   2,  max)))
-print(paste0("MAX Areas     Values are: ",  apply(dataAreas,    2,  max)))
-print(paste0("MAX Dates     Values are: ",  apply(dataDates,    2,  max)))
-
-# Описателна Статистика
-
-        summary(dataDF$price)
-        summary(dataDF$area )
-as.Date(summary(dataDF$dates))
-
-        quantile(dataDF$price,              prob = seq(0.1, 0.9, by = 0.1))
-        quantile(dataDF$area,               prob = seq(0.1, 0.9, by = 0.1))
-as.Date(quantile(as.numeric(dataDF$dates),  prob = seq(0.1, 0.9, by = 0.1)))
-
-
-# Оценка на вариацията на разпределение
-
-range <- function(x) {
-    max(x) - min(x)
+GROUPS <- function(f) {
+    result <- sapply(dataDF[c("prices", "areas")], function(x) tapply(x, dataDF$types, f))
+    data.frame(Count = as.vector(table(dataDF$types)), result)
 }
 
-# Обхват
+groups.mean   <- GROUPS(mean)
+groups.median <- GROUPS(median)
+groups.sd     <- GROUPS(sd)
+groups.iqr    <- GROUPS(IQR)
+groups.mad    <- GROUPS(mad)
 
-print(paste("Range Price    Value is: ",    range(dataDF$price  )))
-print(paste("Range Area     Value is: ",    range(dataDF$area   )))
-print(paste("Range Date     Value is: ",    range(dataDF$date   )))
+print(groups.mean); print(groups.median)
+print(groups.sd);   print(groups.iqr);   print(groups.mad)
 
-print(paste0("Range Prices  Values are: ",  apply(dataPrices,   2,  range)))
-print(paste0("Range Areas   Values are: ",  apply(dataAreas,    2,  range)))
+SAVE_TABLE(groups.mean,   "groups_mean")
+SAVE_TABLE(groups.median, "groups_median")
+SAVE_TABLE(groups.sd,     "groups_sd")
+SAVE_TABLE(groups.iqr,    "groups_iqr")
+SAVE_TABLE(groups.mad,    "groups_mad")
 
-
-
-# Стандартно отклонение
-
-print(paste("Var Price  Value is: ",    var(dataDF$price    )))
-print(paste("Var Area   Value is: ",    var(dataDF$area     )))
-print(paste("Var Date   Value is: ",    var(dataDF$date     )))
-
-print(paste0("Var Prices    Values are: ",  apply(dataPrices,   2,  var)))
-print(paste0("Var Areas     Values are: ",  apply(dataAreas,    2,  var)))
-
-# Дисперсия
-
-print(paste("SD Price   Value is: ",    sd(dataDF$price )))
-print(paste("SD Area    Value is: ",    sd(dataDF$area  )))
-print(paste("SD Date    Value is: ",    sd(dataDF$date  )))
-
-print(paste0("SD Prices Values are: ",  apply(dataPrices,   2,  sd)))
-print(paste0("SD Areas  Values are: ",  apply(dataAreas,    2,  sd)))
+SAVE_PLOT("Images_002", 2.4, c(1, 1), {
+    barplot(prop.table(table(dataDF$types)), col = "steelblue", border = "white",
+            ylim = c(0, 0.2), ylab = "Дял от обявите")
+})
 
 
-# Графика на разпределението
 
-meanPrices  =   mean(dataDF$prices)
-meanAreas   =   mean(dataDF$area  )
-meanDates   =   mean(dataDF$dates )
+################################################################
+#       3. Многомерен анализ
+################################################################
 
-sdPrices    =   sd(dataDF$prices)
-sdAreas     =   sd(dataDF$areas )
-sdDates     =   sd(dataDF$dates )
+SAVE_PLOT("Images_003", 3.6, c(1, 1), {
+    par(mar = c(4, 6, 1, 1))
+    boxplot(prices ~ types, data = dataDF, horizontal = TRUE, las = 1,
+            col = "lightblue", xlab = "Цена (евро)", ylab = "")
+})
 
-for (i in seq(from = 1, to = 3, by = 1)) {
-    par(mfrow = c(1, 2))
+violin <- ggplot(dataDF, aes(x = types, y = prices, fill = types)) +
+    geom_violin(trim = FALSE) + coord_flip() +
+    stat_summary(fun = mean, geom = "point", color = "black") +
+    labs(x = "", y = "Цена (евро)") +
+    theme_grey(base_size = 10) + theme(legend.position = "none")
 
-    group   <- c()
-    name    <- ""
+ggsave(file.path(FIGURES, "Images_004.png"), violin,
+       width = WIDTH, height = 3.2, dpi = DPI)
 
-    if      (i == 1)    { group <-              dataDF$prices;      name <- "Prices";   }
-    else if (i == 2)    { group <-              dataDF$areas;       name <- "Areas";    }
-    else if (i == 3)    { group <- as.numeric(  dataDF$dates);      name <- "Dates";    }
+NUMERIC      = c("areas", "days")
+METHODS      = c(Pearson = "pearson", Spearman = "spearman", Kendall = "kendall")
+correlations <- t(sapply(NUMERIC, function(v) {
+    sapply(METHODS, function(m) cor(dataDF[[v]], dataDF$prices, method = m))
+}))
 
-    meanValue   <- mean(group)
-    sdValue     <- sd(group)
+print(round(correlations, 4))
+SAVE_TABLE(correlations, "correlations")
 
-    plot(density(group), lwd = 2, main = name, xlab = "Distribution", ylab = name, col = "blue")
-    abline(v = c(meanValue - 3 * sdValue, meanValue, meanValue + 3 * sdValue), lwd = 2, col = c("black", "red", "black"))
+SCATTER <- function(v, label) {
+    plot(dataDF[[v]], dataDF$prices, pch = 20, col = BLUE,
+         xlab = label, ylab = "Цена (евро)", main = paste("prices ~", v))
+    abline(lm(dataDF$prices ~ dataDF[[v]]), col = "forestgreen", lwd = 2, lty = 4)
+    legend("topleft", bty = "n", cex = 0.85,
+           legend = paste0(names(METHODS), ": ", round(correlations[v, ], 2)))
 }
 
+SAVE_PLOT("Images_005", 3.8, c(1, 2), {
+    SCATTER("areas", "Площ (кв. м)")
+    plot(log(dataDF$areas), log(dataDF$prices), pch = 20, col = BLUE,
+         xlab = "Логаритъм от площта", ylab = "Логаритъм от цената",
+         main = "log(prices) и log(areas)")
+})
 
-# Interquartile Range и MAD
+SAVE_PLOT("Images_006", 3.6, c(1, 1), {
+    SCATTER("days", "Дни след първата обява")
+})
 
-print(paste("IQR Price  Value is: ",    IQR(dataDF$prices   )))
-print(paste("IQR Areas  Value is: ",    IQR(dataDF$areas    )))
-print(paste("IQR Dates  Value is: ",    IQR(dataDF$dates    )))
+cor.matrix <- cor(dataDF[CONTINUOUS])
 
-print(paste0("IQR Prices    Values are: ",  apply(dataPrices,   2,  IQR)))
-print(paste0("IQR Areas     Values are: ",  apply(dataAreas,    2,  IQR)))
+print(round(cor.matrix, 3))
+SAVE_TABLE(cor.matrix, "correlation_matrix")
 
-print(paste("MAD Price  Value is: ",    mad(dataDF$prices   )))
-print(paste("MAD Areas  Value is: ",    mad(dataDF$areas    )))
-print(paste("MAD Dates  Value is: ",    mad(dataDF$dates    )))
+SAVE_PLOT("Images_007", 4, c(1, 1), {
+    corrplot(corr = cor.matrix, method = "circle", addCoef.col = "black",
+             tl.col = "black", mar = c(0, 0, 0, 0))
+})
 
-print(paste0("MAD Prices    Values are: ",  apply(dataPrices,   2,  mad)))
-print(paste0("MAD Areas     Values are: ",  apply(dataAreas,    2,  mad)))
 
 
-# Графично представяне на разпределението
+################################################################
+#       4. Проверка на хипотези
+################################################################
 
-# Barplot of Types
-barplot(prop.table(table(dataDF$types)), col = "red", main = "Types")
+MU = 250000
 
-# Histogram by Criteria
+centre  <- dataDF$prices[dataDF$districts == "Centre"]
+lozenec <- dataDF$prices[dataDF$districts == "Lozenec"]
 
-for (i in seq(from = 1, to = 3, by = 1)) {
-    criteria    <-  c()
-    name        <-  ""
+SHAPIRO <- function(x) shapiro.test(x)$p.value
 
-    if      (i == 1)    { criteria <-           dataDF$prices;  name <- "Prices";   }
-    else if (i == 2)    { criteria <-           dataDF$areas;   name <- "Areas";    }
-    else if (i == 3)    { criteria <- as.numeric(dataDF$dates); name <- "Dates";    }
+checks  <- c(Centre = SHAPIRO(centre), Lozenec = SHAPIRO(lozenec),
+             tapply(dataDF$prices, dataDF$types, SHAPIRO))
 
-    hist(criteria, main = paste(name, "Histogram Frequency"),   xlab = name, ylab = "Frequency", col = "green", breaks = 20 )
-    hist(criteria, main = paste(name, "Histogram Probability"), xlab = name, ylab = "Frequency", col = "blue",  prob = T    )
-}
+print(checks)
+SAVE_TABLE(data.frame(Count   = c(length(centre), length(lozenec), table(dataDF$types)),
+                      p.value = checks), "checks")
 
-# Boxplot
+H1 <- wilcox.test(x = dataDF$prices, alternative = "two.sided", mu = MU)
+H2 <- wilcox.test(x = centre, y = lozenec, alternative = "two.sided", exact = FALSE)
+H3 <- kruskal.test(prices ~ types, data = dataDF)
 
-for (i in seq(from = 1, to = 3, by = 1)) {
-    criteria    <- c()
-    name        <- ""
+print(H1); print(H2); print(H3)
 
-    if      (i == 1)    { criteria <-           dataDF$prices;  name <- "Prices";   }
-    else if (i == 2)    { criteria <-           dataDF$areas;   name <- "Areas";    }
-    else if (i == 3)    { criteria <- as.numeric(dataDF$dates); name <- "Dates";    }
+N  = sum(dataDF$prices != MU)
+N1 = length(centre)
+N2 = length(lozenec)
 
-    par(mfrow = c(1, 2))
-    boxplotObject <- boxplot(criteria, horizontal = T, col = "palevioletred", main = paste("Boxplot ", name), xlab = name)
-    par(mfrow = c(1, 1))
+Z1 = sign(H1$statistic - N * (N + 1) / 4) * qnorm(H1$p.value / 2, lower.tail = FALSE)
+Z2 = sign(H2$statistic - N1 * N2 / 2) * qnorm(H2$p.value / 2, lower.tail = FALSE)
 
-    summary(criteria)
-    print(boxplotObject)
-}
+hypotheses <- data.frame(
+    Test      = c("Wilcoxon", "Wilcoxon", "Kruskal-Wallis"),
+    Statistic = c(H1$statistic, H2$statistic, H3$statistic),
+    p.value   = c(H1$p.value, H2$p.value, H3$p.value),
+    row.names = c("H1", "H2", "H3"))
 
+print(hypotheses)
+SAVE_TABLE(hypotheses, "hypotheses")
 
-# Shapiro Test
+districts <- data.frame(
+    Count  = as.vector(table(dataDF$districts)),
+    Mean   = as.vector(tapply(dataDF$prices, dataDF$districts, mean)),
+    Median = as.vector(tapply(dataDF$prices, dataDF$districts, median)),
+    row.names = levels(dataDF$districts))
 
-shapiro.test(dataDF$prices  )   # p-value < 0.05    =>  Not normal distributed. 
-shapiro.test(dataDF$areas   )   # p-value < 0.05    =>  Not normal distributed.
-shapiro.test(helperDF$dates )   # p-value < 0.05    =>  Not normal distributed.
+print(districts)
+SAVE_TABLE(districts, "districts")
 
-result1 <- apply(dataPrices,    2, shapiro.test)    # min(0.7665, 0.02031, 0.3447, 0.1778, 0.0136, 0.02242  )   = 0.0136 < 0.05 => Not normal distributed.
-result2 <- apply(dataAreas,     2, shapiro.test)    # min(0.8829, 0.1897, 0.5419, 0.233, 0.04024, 0.5393    )   = 0.0403 < 0.05 => Nor normal distributed. 
+SAVE_VALUES(list(mu       = MU,
+                 z1       = unname(Z1),
+                 z2       = unname(Z2),
+                 z.crit   = qnorm(1 - ALPHA / 2),
+                 chi.df   = unname(H3$parameter),
+                 chi.crit = qchisq(1 - ALPHA, H3$parameter)), "tests")
 
 
-# Многомерен Анализ
 
-# Връзка 1
+################################################################
+#       5. Линейни модели и избор на по-добрия
+################################################################
 
-boxplot(dataDF$prices ~ dataDF$types, xlab = "Prices", ylab = "Types", horizontal = TRUE, col = "blue")
+modelPA <- lm(prices ~ areas, data = dataDF)
+modelPD <- lm(prices ~ days,  data = dataDF)
 
-ggplot(
-    data.frame(dataDF$types, dataDF$prices),
-    aes(x = dataDF$types, y = dataDF$prices, fill = dataDF$types)
-) + geom_violin(trim = FALSE) + coord_flip() +
-    stat_summary(fun.data = mean_sdl, geom = "pointrange", color = "black") + labs(x = "Types", y = "Prices") + ggtitle(label = "Violin Plot")
+MODELS  <- list(modelPA = modelPA, modelPD = modelPD)
 
+print(lapply(MODELS, summary))
 
-# Връзка 2
+estimates <- data.frame(t(sapply(MODELS, function(m) {
+    slope    <- summary(m)$coefficients[2, ]
+    interval <- confint(m, level = 1 - ALPHA)[2, ]
 
-plot(dataDF$prices, dataDF$areas,           xlab = "Prices", ylab = "Areas")
-plot(log(dataDF$prices), log(dataDF$areas), xlab = "Prices", ylab = "Areas")
+    c(Intercept = coef(m)[[1]],     Slope   = slope[[1]],
+      Std.Error = slope[[2]],       t       = slope[[3]],
+      p.value   = slope[[4]],       Lower   = interval[[1]],
+      Upper     = interval[[2]])
+})))
 
-rhoPA <- round(cor(dataDF$areas, dataDF$prices), 3)     # 0.816 => Strong Correlation
+print(estimates)
+SAVE_TABLE(estimates, "estimates")
 
-plot(dataDF$prices, dataDF$areas, main = "Datagram", pch = 20, cex = 0.85)
-abline(lm(dataDF$prices ~ dataDF$areas), col = "forestgreen", lwd = 2, lty = 4)
-legend("topleft",
-    legend = c(
-        paste0("Pearson's RHO: ",   round(cor(dataDF$areas, dataDF$prices, method = "pearson"),     2)),
-        paste0("Spearman's RHO: ",  round(cor(dataDF$areas, dataDF$prices, method = "spearman"),    2)),
-        paste0("Kendall's RHO: ",   round(cor(dataDF$areas, dataDF$prices, method = "kendall"),     2))
-    )
-)
+comparison <- data.frame(
+    Variable = sapply(MODELS, function(m) names(coef(m))[2]),
+    R2       = sapply(MODELS, function(m) summary(m)$r.squared),
+    R2.adj   = sapply(MODELS, function(m) summary(m)$adj.r.squared),
+    MAE      = sapply(MODELS, function(m) mean(abs(residuals(m)))),
+    p.value  = estimates$p.value)
 
-summary(lm(dataDF$areas ~ dataDF$prices))
+SIGNIFICANT         <- comparison$p.value < ALPHA
+BEST_NAME           <- names(MODELS)[SIGNIFICANT][which.max(comparison$R2.adj[SIGNIFICANT])]
+BEST                <- MODELS[[BEST_NAME]]
+comparison$Selected <- names(MODELS) == BEST_NAME
 
+print(comparison)
+SAVE_TABLE(comparison, "comparison")
 
-# Връзка 3
+dataDF$predicted <- predict(BEST, newdata = dataDF)
+dataDF$error     <- residuals(BEST)
 
-plot(dataDF$prices, dataDF$dates, xlab = "Prices", ylab = "Dates")
+SAVE_PLOT("Images_008", 3.8, c(1, 1), {
+    plot(dataDF$predicted, dataDF$prices, pch = 20, col = BLUE,
+         xlab = "Цена от модела (евро)", ylab = "Цена от обявата (евро)")
+    abline(a = 0, b = 1, col = "red", lwd = 2)
+})
 
-rhoPD <- round(cor(helperDF$dates , dataDF$prices), 3)    # 0.068 => Weak Correlation
+errors.types <- data.frame(
+    Count  = as.vector(table(dataDF$types)),
+    Prices = as.vector(tapply(dataDF$prices, dataDF$types, mean)),
+    Bias   = as.vector(tapply(dataDF$error, dataDF$types, mean)),
+    MAE    = as.vector(tapply(abs(dataDF$error), dataDF$types, mean)),
+    row.names = TYPES)
 
-plot(dataDF$prices, dataDF$dates, main = "Datagram", pch = 20, cex = 0.85)
-abline(lm(dataDF$prices ~ dataDF$dates), col = "forestgreen", lwd = 2, lty = 4)
-legend("topleft",
-    legend = c(
-        paste0("Pearson's RHO: ",   round(cor(helperDF$dates, dataDF$prices, method = "pearson"),     2)),
-        paste0("Spearman's RHO: ",  round(cor(helperDF$dates, dataDF$prices, method = "spearman"),    2)),
-        paste0("Kendall's RHO: ",   round(cor(helperDF$dates, dataDF$prices, method = "kendall"),     2))
-    )
-)
+print(errors.types)
+SAVE_TABLE(errors.types, "errors_types")
 
-summary(lm(as.numeric(dataDF$dates) ~ dataDF$prices))
+largest <- dataDF[order(-abs(dataDF$error))[1:5],
+                  c("types", "districts", "areas", "prices", "predicted", "error")]
 
+print(largest)
+SAVE_TABLE(largest, "largest_errors")
 
-# Връзка 4
+SAVE_VALUES(list(best = BEST_NAME, mae = mean(abs(dataDF$error))), "selection")
 
-corrplot(corr = cor(helperDF[, c("prices", "areas", "dates")]))
 
 
-# Проверка на хипотези
-alpha <- 0.05
+################################################################
+#       6. Диагностика на моделите
+################################################################
 
-# Случай 1
-# H0 : MEAN(x) == 250000
-# H1 : MEAN(x) != 250000
+diagnostics <- t(sapply(MODELS, function(m) {
+    sw <- shapiro.test(residuals(m))
+    bp <- bptest(m)
+    dw <- dwtest(m)
 
-wilcox.test(x = dataDF$prices, alternative = "two.sided", mu = 250000)
+    c(SW   = unname(sw$statistic), SW.p = sw$p.value,
+      BP   = unname(bp$statistic), BP.p = unname(bp$p.value),
+      DW   = unname(dw$statistic), DW.p = dw$p.value)
+}))
 
+print(round(diagnostics, 4))
+SAVE_TABLE(diagnostics, "diagnostics")
 
-# Случай 2
-# H0: MEAN(Center) - Mean(Lozenec) == 0
-# H1: MEAN(Center) - Mean(Lozenec) != 0
+K1 = qnorm(1 - 0.05 / 2)
+K2 = qnorm(1 - 0.01 / 2)
 
-wilcox.test(
-    x = dataDF$prices[which(dataDF$district == "Centre")],
-    y = dataDF$prices[which(dataDF$district == "Lozenec")]
-)
+SAVE_PLOT("Images_009", 6.4, c(2, 2), {
+    for (name in names(MODELS)) {
+        e <- residuals(MODELS[[name]])
 
-# Случай 3
+        plot(fitted(MODELS[[name]]), e, pch = 20, col = BLUE,
+             ylim = range(e, K2 * c(-1, 1) * sd(e)),
+             xlab = "Цена от модела (евро)", ylab = "Остатък (евро)",
+             main = paste(name, "- остатъци"))
+        abline(h = 0, col = "forestgreen", lwd = 2)
+        abline(h = K1 * c(-1, 1) * sd(e), col = "red",    lwd = 2, lty = 4)
+        abline(h = K2 * c(-1, 1) * sd(e), col = "purple", lwd = 2, lty = 4)
 
-kruskal.test(
-    formula = areas ~ dates,
-    data = dataDF
-)
+        qqnorm(e, pch = 20, col = BLUE,
+               xlab = "Теоретични квантили", ylab = "Квантили на остатъците",
+               main = paste(name, "- квантили"))
+        qqline(e, col = "red", lwd = 2)
+    }
+})
 
 
 
-# Линейни Модели
+################################################################
+#       7. Извод и заключение
+################################################################
 
-modelPA <- lm(dataDF$prices ~ dataDF$areas)
-modelPD <- lm(dataDF$prices ~ dataDF$dates)
+LEVELS  = c("low", "middle", "high")
+BREAKS  = c(-Inf, 200000, 400000, Inf)
+flows   <- table(Real      = cut(dataDF$prices, BREAKS,
+                                 labels = LEVELS, right = FALSE),
+                 Predicted = cut(dataDF$predicted, BREAKS,
+                                 labels = LEVELS, right = FALSE))
 
-summary(modelPA)
-summary(modelPD)
-
-helperDF1 = data.frame(prices = log(helperDF$prices), areas = log(helperDF$areas))
-helperDF2 = data.frame(prices = log(helperDF$prices), dates = log(helperDF$dates))
-
-modelPA.predictions <- predict(object = modelPA, newdata = helperDF1)
-modelPD.predictions <- predict(object = modelPD, newdata = helperDF2)
-
-plot(modelPA.predictions, helperDF1$prices)
-
-residuals1 <- residuals(object = modelPA)
-residuals2 <- residuals(object = modelPD)
-
-print(paste("Multiple R2 Squared Model Prices-Areas: ", summary(modelPA)$r.squared))
-print(paste("Multiple R2 Squared Model Prices-Areas: ", summary(modelPD)$r.squared))
-
-
-# Диагностика
-
-plot(modelPA.predictions, residuals1)
-abline(h = 0, col = "forestgreen", lwd = 2)
-
-alpha1 <- 0.05
-alpha2 <- 0.01
-
-(k1 <- abs(qnorm(alpha1 / 2)))
-(k2 <- abs(qnorm(alpha2 / 2)))
-
-abline(
-    h = round(k1, 2) * c(-1, 1) * round(sd(residuals1, 2)),
-    col = "red", lwd = 2, lty = 4
-)
-
-abline(
-    h = round(k2, 2) * c(-1, 1) * round(sd(residuals2, 2)),
-    col = "purple", lwd = 2, lty = 4
-)
-
-lmtest::bptest(modelPA)     # p-value = 0.008446    => Хетероскедастичност
-lmtest::dwtest(modelPA)     # p-value = 0.09913     => Няма автокорелация.
-shapiro.test(residuals1)    # p-value -> 0         => Няма норм. разпред.
+print(flows)
+SAVE_TABLE(as.data.frame(flows), "flows")
